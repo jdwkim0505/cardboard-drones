@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<link rel="icon" type="image/svg+xml" href="/media/favicon.svg?v=4">
+<link rel="icon" href="/media/favicon.ico?v=4" sizes="32x32">
+<title>VOXL 2 Board Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Archivo:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: 3D board fills the screen; left panel = suppliers + countries, right panel = supplier tree. Single light look to match suhoindustries.com. */
+:root{
+  --bg:#F2F0EA; --card:#FBFAF6; --ink:#141414; --text:#2a2a28; --muted:#5A5A55; --line:#141414; --edge:#8C8A84;
+  --red:#B3261E; --amber:#E2B33C; --amber-ink:#6B5A00; --hl:#F7E04A;
+  --sans:"Archivo","Helvetica Neue",Arial,sans-serif; --serif:"Old Standard TT",Georgia,serif;
+  color-scheme:light;
+}
+html,body{height:100%}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 22px;padding-block:12px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.brand small{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.demo{display:inline-block;vertical-align:middle;margin-left:10px;padding:3px 7px 2px;border:1px solid var(--ink);font:600 10px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink);background:var(--card);position:relative;top:-3px}
+.brand h1{margin:4px 0 0;font:700 28px/1.05 var(--serif);letter-spacing:-.01em}
+.brand h1 mark{background:linear-gradient(transparent 58%,var(--hl) 58%,var(--hl) 92%,transparent 92%);color:inherit;padding:0 .06em}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:12px;color:var(--text);align-items:center;margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:22px;height:13px;background:var(--card);border:1px solid var(--line)}
+.sw.y{border:2.5px solid var(--amber)}.sw.r{border:2.5px solid var(--red)}
+.tools{margin-left:auto;align-self:flex-start;display:flex;gap:6px;flex-wrap:wrap}
+button{font:500 11.5px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:0;padding:7px 11px;cursor:pointer;transition:background .15s,color .15s}
+button:hover{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+main{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
+#stage{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#leaders{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#leaders line{stroke:var(--ink);stroke-width:1}
+#leaders circle{fill:var(--ink)}
+#leaders .dim{opacity:.3}
+.lbl{position:absolute;transform:translate(-50%,-50%);font:600 11px var(--sans);letter-spacing:.04em;white-space:nowrap;background:var(--bg);border:1px solid var(--line);padding:3px 6px;pointer-events:auto;cursor:pointer;transition:opacity .3s}
+.lbl.r{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}.lbl.y{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
+.lbl.sel{background:var(--hl)}
+.lbl.dim{opacity:.35}
+.panel{position:absolute;top:14px;bottom:58px;background:var(--bg);border:1px solid var(--line);display:flex;flex-direction:column;min-width:0;z-index:2}
+#left{left:max(14px,env(safe-area-inset-left,0px));width:310px}
+#right{right:max(14px,env(safe-area-inset-right,0px));width:min(460px,38vw)}
+.ph{padding:12px 14px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+.ph small{display:block;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px}
+.ph h2{margin:0;font:700 21px/1.1 var(--serif)}
+.ph .x{margin-left:auto;padding:4px 8px}
+.pb{overflow:auto;padding:4px 14px 14px;min-height:0;flex:1}
+.badge{display:inline-block;font:600 10px var(--sans);letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border:1.5px solid var(--line);margin-top:6px}
+.pnote{margin:8px 0 0;font:italic 12px var(--sans);color:var(--muted)}.badge.r{border-color:var(--red);color:var(--red)}.badge.y{border-color:var(--amber);color:var(--amber-ink)}
+.sec{font:600 10.5px var(--sans);letter-spacing:.12em;text-transform:uppercase;margin:14px 0 6px;padding-top:8px;border-top:1px solid var(--line)}#lBody>.sec:first-child{border-top:0;padding-top:0;margin-top:4px}
+.row{display:grid;grid-template-columns:24px minmax(0,1fr);gap:4px 10px;padding:7px 0;border-bottom:1px solid rgba(20,20,20,.15);align-items:start}
+.row .flag{width:24px;height:16px;border:1px solid var(--edge);margin-top:2px}
+.row b{font-weight:600;font-size:13px}
+.row .meta{grid-column:2;font-size:11.5px;color:var(--muted);line-height:1.35}
+.row .meta em{font-style:normal;font-weight:600}
+.row .meta em.r{color:var(--red)}.row .meta .ccr{color:var(--red);font-weight:600}.chain em.r{color:var(--red)}.row .meta em.y{color:var(--amber-ink)}
+.chain{grid-column:2;font-size:11.5px;line-height:1.4;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center}
+.chain .flag{width:16px;height:11px;margin:0}
+.comp{margin:10px 0 2px;font-weight:600;font-size:12.5px}
+.none{font-size:12px;color:var(--muted);padding:4px 0}
+.cc{font:700 9px var(--sans);letter-spacing:.06em;color:var(--muted);border:1px solid var(--edge);padding:1px 3px;display:inline-block;text-align:center}
+#tree{position:relative;flex:1;min-height:0}
+#tree>svg{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+.link{fill:none;stroke:var(--edge);stroke-width:1.2}.link.inf{stroke-dasharray:5 4}
+.card{fill:var(--card);stroke:var(--line);stroke-width:1}.card.y{stroke:var(--amber);stroke-width:3}.card.r{stroke:var(--red);stroke-width:3}.card.ctx{stroke:var(--edge)}.card.u{stroke:var(--muted);stroke-dasharray:4 3}.fo.u{color:var(--muted);font-style:italic}.row.untr{display:block}.row.untr b{color:var(--muted);font-style:italic;font-weight:600;font-size:13px}
+.fo{font-family:var(--sans);color:var(--ink);display:flex;align-items:center;gap:8px;height:100%;padding:0 9px;box-sizing:border-box;overflow:hidden}
+.fo .flag{flex:none;width:22px;height:15px;border:1px solid var(--edge)}
+.fo b{font-weight:600;font-size:12px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.role{font:500 9.5px var(--sans);letter-spacing:.1em;text-transform:uppercase;fill:var(--muted);text-anchor:middle}
+#hint{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);font-size:12px;letter-spacing:.08em;text-transform:uppercase;background:var(--bg);border:1px solid var(--line);padding:6px 10px;pointer-events:none}
+#info{position:relative;display:inline-block}
+#infoBtn{width:22px;height:22px;border-radius:50%;border:1px solid var(--edge);background:var(--card);color:var(--ink);font:600 13px/1 var(--sans);text-transform:none;letter-spacing:0;cursor:pointer;padding:0;display:grid;place-items:center}
+#infoBtn:hover,#infoBtn[aria-expanded="true"]{border-color:var(--ink)}
+#infoBtn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#infoPop{position:absolute;right:0;bottom:30px;width:min(340px,calc(100vw - 60px));background:var(--card);border:1px solid var(--line);padding:10px 12px;font-size:11px;line-height:1.45;font-style:italic;color:var(--muted);text-align:left;box-shadow:0 4px 14px rgba(0,0,0,.08);z-index:20}
+#infoPop[hidden]{display:none}
+#infoWrap{position:absolute;right:max(14px,env(safe-area-inset-right,0px));bottom:12px;z-index:5}
+@media (max-width:1300px){#infoWrap{bottom:58px}}
+#chips{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;overflow-x:auto;padding-block:10px;padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px));z-index:1}
+#chips button{flex:none;background:var(--bg);text-transform:none;letter-spacing:.02em;font-size:12px}
+#chips button.r{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+#chips button.y{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
+#chips button[aria-pressed="true"]{background:var(--hl);color:var(--ink)}
+footer{font-size:11px;color:var(--text);padding-block:6px;border-top:1px solid var(--line);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:14px}
+@media (max-width:900px){
+  body{overflow:auto}
+  main{display:flex;flex-direction:column;min-height:auto}
+  #stageWrap{position:relative;height:62vh;flex:none}
+  .panel{position:relative;inset:auto;width:auto!important;margin:10px max(14px,env(safe-area-inset-left,0px)) 0;top:auto;bottom:auto}
+  #right{height:420px;margin-bottom:14px}
+  #left .pb{max-height:none}
+}
+@media (min-width:901px){#stageWrap{position:absolute;inset:0}}
+@media (prefers-reduced-motion: reduce){.lbl{transition:none}}
+</style>
+</head>
+<body>
+
+
+<header>
+  <div class="brand"><small>Suho Industries · Demo</small><h1><mark id="ttl">VOXL 2 Flight Controller</mark></h1><div class="legend"><span><i class="sw y"></i>Unconfirmed</span><span><i class="sw r"></i>Country of Concern</span></div></div>
+  <div class="tools">
+    <button id="bExplode" type="button" aria-pressed="false" hidden>Pull apart</button>
+    <button id="bSpin" type="button" aria-pressed="true" hidden>Pause spin</button>
+    <button id="bReset" type="button">Reset view</button>
+  </div>
+</header>
+<main>
+  <div id="stageWrap">
+    <canvas id="stage" aria-label="3D model of the board. Drag to rotate, scroll to zoom, click a part to see its suppliers."></canvas>
+    <div id="labels"><svg id="leaders" aria-hidden="true"></svg></div>
+    <div id="chips" role="list" aria-label="Parts"></div>
+    <div id="infoWrap"><span id="info"><button id="infoBtn" type="button" aria-label="About this data" aria-expanded="false" aria-controls="infoPop">i</button><span id="infoPop" role="note" hidden>Illustrative example based only on publicly available information as of November 30, 2026. It may be incomplete, out of date or inaccurate, and may not reflect the actual suppliers, components or manufacturing locations of any product. Suppliers marked likely, possible or unlikely are unverified. A flag marks an item for further review; it is not a finding of wrongdoing or non-compliance. Nothing here is a compliance determination or legal advice. Suho Industries is not affiliated with any company shown. Corrections: jason@suhoindustries.com.</span></span></div>
+  </div>
+  <section class="panel" id="left" hidden aria-label="Suppliers">
+    <div class="ph"><div><h2 id="lTitle"></h2><span id="lBadge" class="badge"></span><p id="lNote" class="pnote" hidden>Not shown on the 3D board: location not public.</p></div><button class="x" id="bClose" type="button" aria-label="Close">Close</button></div>
+    <div class="pb" id="lBody"></div>
+  </section>
+  <section class="panel" id="right" hidden aria-label="Supplier tree">
+    <div class="ph"><div><small>Supplier tree</small><h2 id="rTitle"></h2></div></div>
+    <div id="tree"><svg id="sup"><g id="supG"></g></svg></div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script id="data" type="application/json">{"tabs": {"Parts": [{"part_id": "P0001", "name": "VOXL 2 Flight Controller", "part_number": "", "parent_part_id": "", "level": "board", "diagram": "board", "status": "confirmed"}, {"part_id": "P0002", "name": "Qualcomm QRB5165", "part_number": "QRB5165", "parent_part_id": "P0001", "level": "part", "diagram": "processor", "status": "confirmed"}, {"part_id": "P0003", "name": "LPDDR5 memory, 8 GB", "part_number": "", "parent_part_id": "P0001", "level": "part", "diagram": "memory", "status": "confirmed"}, {"part_id": "P0004", "name": "UFS 3.1 flash storage, 128 GB", "part_number": "", "parent_part_id": "P0001", "level": "part", "diagram": "memory", "status": "confirmed"}, {"part_id": "P0005", "name": "TDK InvenSense ICM-42688-P (x2)", "part_number": "ICM-42688-P", "parent_part_id": "P0001", "level": "part", "diagram": "sensor", "status": "confirmed"}, {"part_id": "P0006", "name": "TDK InvenSense ICP-10100", "part_number": "ICP-10100", "parent_part_id": "P0001", "level": "part", "diagram": "sensor", "status": "confirmed"}, {"part_id": "P0007", "name": "Bosch Sensortec BMP388", "part_number": "BMP388", "parent_part_id": "P0001", "level": "part", "diagram": "sensor", "status": "possible"}, {"part_id": "P0008", "name": "Bare circuit board", "part_number": "", "parent_part_id": "P0001", "level": "part", "diagram": "pcb", "status": "confirmed"}, {"part_id": "P0009", "name": "Connectors and small parts", "part_number": "", "parent_part_id": "P0001", "level": "part", "diagram": "small", "status": "confirmed"}, {"part_id": "P0010", "name": "DRAM dies (memory chip)", "part_number": "", "parent_part_id": "P0003", "level": "component", "diagram": "die", "status": "likely"}, {"part_id": "P0011", "name": "Spacers and adhesives", "part_number": "", "parent_part_id": "P0003", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0012", "name": "Substrate", "part_number": "", "parent_part_id": "P0003", "level": "component", "diagram": "substrate", "status": "likely"}, {"part_id": "P0013", "name": "Mold compound", "part_number": "", "parent_part_id": "P0003", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0014", "name": "NAND flash dies", "part_number": "", "parent_part_id": "P0004", "level": "component", "diagram": "die", "status": "likely"}, {"part_id": "P0015", "name": "Controller chip", "part_number": "", "parent_part_id": "P0004", "level": "component", "diagram": "die", "status": "likely"}, {"part_id": "P0016", "name": "Spacers and adhesives", "part_number": "", "parent_part_id": "P0004", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0017", "name": "Wire bonds", "part_number": "", "parent_part_id": "P0004", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0018", "name": "Substrate", "part_number": "", "parent_part_id": "P0004", "level": "component", "diagram": "substrate", "status": "likely"}, {"part_id": "P0019", "name": "Mold compound", "part_number": "", "parent_part_id": "P0004", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0020", "name": "Solder balls", "part_number": "", "parent_part_id": "P0004", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0021", "name": "MEMS die", "part_number": "", "parent_part_id": "P0005", "level": "component", "diagram": "die", "status": "likely"}, {"part_id": "P0022", "name": "CMOS die", "part_number": "", "parent_part_id": "P0005", "level": "component", "diagram": "die", "status": "likely"}, {"part_id": "P0023", "name": "Cap", "part_number": "", "parent_part_id": "P0005", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0024", "name": "Substrate and fillers", "part_number": "", "parent_part_id": "P0005", "level": "component", "diagram": "substrate", "status": "likely"}, {"part_id": "P0025", "name": "Sensing element", "part_number": "", "parent_part_id": "P0007", "level": "component", "diagram": "die", "status": "likely"}, {"part_id": "P0026", "name": "ASIC electronics chip", "part_number": "", "parent_part_id": "P0007", "level": "component", "diagram": "die", "status": "likely"}, {"part_id": "P0027", "name": "Metal lid", "part_number": "", "parent_part_id": "P0007", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0028", "name": "Base, wires, pads", "part_number": "", "parent_part_id": "P0007", "level": "component", "diagram": "substrate", "status": "likely"}, {"part_id": "P0029", "name": "Laminate core", "part_number": "", "parent_part_id": "P0008", "level": "material", "diagram": "material", "status": "likely"}, {"part_id": "P0030", "name": "Copper foil", "part_number": "", "parent_part_id": "P0008", "level": "material", "diagram": "material", "status": "likely"}, {"part_id": "P0031", "name": "Prepreg", "part_number": "", "parent_part_id": "P0008", "level": "material", "diagram": "material", "status": "likely"}, {"part_id": "P0032", "name": "Copper plating (via holes)", "part_number": "", "parent_part_id": "P0008", "level": "material", "diagram": "material", "status": "likely"}, {"part_id": "P0033", "name": "Solder mask", "part_number": "", "parent_part_id": "P0008", "level": "material", "diagram": "material", "status": "likely"}, {"part_id": "P0034", "name": "Surface finish", "part_number": "", "parent_part_id": "P0008", "level": "material", "diagram": "material", "status": "likely"}, {"part_id": "P0035", "name": "Silkscreen", "part_number": "", "parent_part_id": "P0008", "level": "material", "diagram": "material", "status": "likely"}, {"part_id": "P0036", "name": "Power regulators", "part_number": "", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "likely"}, {"part_id": "P0037", "name": "Transistors and diodes", "part_number": "", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "likely"}, {"part_id": "P0038", "name": "Crystals and oscillators", "part_number": "", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "likely"}, {"part_id": "P0039", "name": "Helper chips", "part_number": "", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "likely"}, {"part_id": "P0040", "name": "Power management chips (PMICs)", "part_number": "", "parent_part_id": "P0001", "level": "part", "diagram": "small", "status": "likely"}, {"part_id": "P0041", "name": "Processor die", "part_number": "", "parent_part_id": "P0002", "level": "component", "diagram": "die", "status": "likely"}, {"part_id": "P0042", "name": "Package substrate", "part_number": "", "parent_part_id": "P0002", "level": "component", "diagram": "substrate", "status": "likely"}, {"part_id": "P0043", "name": "Solder balls", "part_number": "", "parent_part_id": "P0002", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0044", "name": "Underfill", "part_number": "", "parent_part_id": "P0002", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0045", "name": "Wire bonds", "part_number": "", "parent_part_id": "P0003", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0046", "name": "Solder balls", "part_number": "", "parent_part_id": "P0003", "level": "component", "diagram": "material", "status": "likely"}, {"part_id": "P0047", "name": "Pressure-sensing MEMS die", "part_number": "", "parent_part_id": "P0006", "level": "component", "diagram": "die", "status": "likely"}, {"part_id": "P0048", "name": "Control chip (ASIC)", "part_number": "", "parent_part_id": "P0006", "level": "component", "diagram": "die", "status": "likely"}, {"part_id": "P0049", "name": "Package with vent hole", "part_number": "", "parent_part_id": "P0006", "level": "component", "diagram": "substrate", "status": "likely"}, {"part_id": "P0050", "name": "Passives (capacitors, resistors, inductors)", "part_number": "", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "likely"}, {"part_id": "P0051", "name": "Fan connector (J2)", "part_number": "SM02B-SRSS-TB(LF)(SN)", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "confirmed"}, {"part_id": "P0052", "name": "Board-to-board connector, 60-pin (J3)", "part_number": "QSH-030-01-L-D-K-TR", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "confirmed"}, {"part_id": "P0053", "name": "Power input connector (J4)", "part_number": "22057045", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "confirmed"}, {"part_id": "P0054", "name": "High-speed board-to-board connector, 120-pin (J5)", "part_number": "ADF6-30-03.5-L-4-2-A-TR", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "confirmed"}, {"part_id": "P0055", "name": "Camera connectors (J6, J7, J8)", "part_number": "DF40C-60DP-0.4V(51)", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "confirmed"}, {"part_id": "P0056", "name": "USB-C connector (J9)", "part_number": "UJ31-CH-3-SMT-TR", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "confirmed"}, {"part_id": "P0057", "name": "SPI expansion connector (J10)", "part_number": "SM08B-GHS-TB(LF)(SN)", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "confirmed"}, {"part_id": "P0058", "name": "ESC connector (J18)", "part_number": "SM04B-GHS-TB(LF)(SN)", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "confirmed"}, {"part_id": "P0059", "name": "GPS / compass / RC connector (J19)", "part_number": "SM12B-GHS-TB(LF)(SN)", "parent_part_id": "P0009", "level": "component", "diagram": "small", "status": "confirmed"}], "Companies": [{"company_id": "C0001", "name": "ModalAI", "legal_name": "ModalAI, Inc.", "hq_country": "US", "ownership_type": "private", "flag": "none", "status": "confirmed"}, {"company_id": "C0002", "name": "Qualcomm", "legal_name": "Qualcomm Incorporated", "hq_country": "US", "ownership_type": "public", "flag": "none", "status": "confirmed"}, {"company_id": "C0003", "name": "TSMC", "legal_name": "Taiwan Semiconductor Manufacturing Company Limited", "hq_country": "TW", "ownership_type": "public", "flag": "none", "status": "confirmed"}, {"company_id": "C0004", "name": "Samsung Electronics", "legal_name": "", "hq_country": "KR", "ownership_type": "public", "flag": "none", "status": "confirmed"}, {"company_id": "C0005", "name": "GlobalFoundries", "legal_name": "", "hq_country": "US", "ownership_type": "public", "flag": "none", "status": "confirmed"}, {"company_id": "C0006", "name": "ZenSemi", "legal_name": "Guangzhou Zen Semiconductor", "hq_country": "CN", "ownership_type": "unknown", "flag": "red", "status": "confirmed"}, {"company_id": "C0007", "name": "Guangzhou Great Bay", "legal_name": "", "hq_country": "CN", "ownership_type": "unknown", "flag": "red", "status": "confirmed"}, {"company_id": "C0008", "name": "Shanghai Sirui Technology", "legal_name": "Shanghai Sirui Technology Co. Ltd.", "hq_country": "CN", "ownership_type": "unknown", "flag": "red", "status": "confirmed"}, {"company_id": "C0009", "name": "SIMIC Holdings", "legal_name": "SIMIC Holdings Co. Ltd.", "hq_country": "CN", "ownership_type": "unknown", "flag": "red", "status": "confirmed"}, {"company_id": "C0010", "name": "Amkor Technology", "legal_name": "", "hq_country": "US", "ownership_type": "public", "flag": "none", "status": "confirmed"}, {"company_id": "C0011", "name": "ASE", "legal_name": "Advanced Semiconductor Engineering", "hq_country": "TW", "ownership_type": "public", "flag": "none", "status": "confirmed"}, {"company_id": "C0012", "name": "SPIL", "legal_name": "Siliconware Precision Industries", "hq_country": "TW", "ownership_type": "subsidiary", "flag": "none", "status": "confirmed"}, {"company_id": "C0013", "name": "STATS ChipPAC", "legal_name": "", "hq_country": "SG", "ownership_type": "subsidiary", "flag": "red", "status": "confirmed"}, {"company_id": "C0014", "name": "JCET", "legal_name": "JCET Group", "hq_country": "CN", "ownership_type": "public", "flag": "red", "status": "confirmed"}, {"company_id": "C0015", "name": "Micron Technology", "legal_name": "", "hq_country": "US", "ownership_type": "public", "flag": "none", "status": "confirmed"}, {"company_id": "C0021", "name": "TDK InvenSense", "legal_name": "InvenSense", "hq_country": "US", "ownership_type": "subsidiary", "flag": "none", "status": "confirmed"}, {"company_id": "C0022", "name": "TDK Corporation", "legal_name": "", "hq_country": "JP", "ownership_type": "public", "flag": "none", "status": "confirmed"}, {"company_id": "C0023", "name": "Bosch Sensortec", "legal_name": "", "hq_country": "DE", "ownership_type": "subsidiary", "flag": "none", "status": "likely"}, {"company_id": "C0025", "name": "Bosch Group", "legal_name": "Robert Bosch GmbH", "hq_country": "DE", "ownership_type": "private", "flag": "none", "status": "confirmed"}, {"company_id": "C0026", "name": "JST", "legal_name": "J.S.T. Mfg. Co., Ltd.", "hq_country": "JP", "ownership_type": "unknown", "flag": "none", "status": "confirmed"}, {"company_id": "C0027", "name": "Samtec", "legal_name": "Samtec, Inc.", "hq_country": "US", "ownership_type": "private", "flag": "none", "status": "confirmed"}, {"company_id": "C0028", "name": "Molex", "legal_name": "Molex, LLC", "hq_country": "US", "ownership_type": "subsidiary", "flag": "none", "status": "confirmed"}, {"company_id": "C0029", "name": "Hirose Electric", "legal_name": "Hirose Electric Co., Ltd.", "hq_country": "JP", "ownership_type": "public", "flag": "none", "status": "confirmed"}, {"company_id": "C0030", "name": "Same Sky (formerly CUI Devices)", "legal_name": "", "hq_country": "US", "ownership_type": "unknown", "flag": "none", "status": "confirmed"}, {"company_id": "C0000", "name": "Unknown maker", "legal_name": "", "hq_country": "unknown", "ownership_type": "unknown", "flag": "yellow", "status": "unknown"}, {"company_id": "C0031", "name": "China Resources Microelectronics", "legal_name": "China Resources Microelectronics Limited", "hq_country": "CN", "ownership_type": "state-owned", "flag": "red", "status": "likely"}, {"company_id": "C0032", "name": "SIMIT (Chinese Academy of Sciences)", "legal_name": "Shanghai Institute of Microsystem and Information Technology, CAS", "hq_country": "CN", "ownership_type": "state-owned", "flag": "red", "status": "confirmed"}, {"company_id": "C0033", "name": "ASE Technology Holding", "legal_name": "ASE Technology Holding Co., Ltd.", "hq_country": "TW", "ownership_type": "public", "flag": "none", "status": "likely"}, {"company_id": "C0048", "name": "Koch Industries", "legal_name": "Koch, Inc.", "hq_country": "US", "ownership_type": "private", "flag": "none", "status": "confirmed"}], "Links": [{"link_id": "L0001", "part_id": "P0001", "company_id": "C0001", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0002", "part_id": "P0002", "company_id": "C0002", "role": "designer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0003", "part_id": "P0002", "company_id": "C0003", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "likely", "date_checked": "2026-11-29"}, {"link_id": "L0004", "part_id": "P0002", "company_id": "C0004", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0005", "part_id": "P0002", "company_id": "C0005", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unlikely", "date_checked": "2026-11-29"}, {"link_id": "L0006", "part_id": "P0002", "company_id": "C0010", "role": "assembler", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0007", "part_id": "P0002", "company_id": "C0011", "role": "assembler", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0008", "part_id": "P0002", "company_id": "C0012", "role": "assembler", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0009", "part_id": "P0002", "company_id": "C0013", "role": "assembler", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0010", "part_id": "P0003", "company_id": "C0015", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0011", "part_id": "P0003", "company_id": "C0004", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0021", "part_id": "P0005", "company_id": "C0021", "role": "designer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0022", "part_id": "P0006", "company_id": "C0021", "role": "designer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0023", "part_id": "P0005", "company_id": "C0003", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "likely", "date_checked": "2026-11-29"}, {"link_id": "L0024", "part_id": "P0005", "company_id": "C0005", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0025", "part_id": "P0006", "company_id": "C0003", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "likely", "date_checked": "2026-11-29"}, {"link_id": "L0026", "part_id": "P0006", "company_id": "C0005", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0027", "part_id": "P0007", "company_id": "C0023", "role": "designer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0028", "part_id": "P0051", "company_id": "C0026", "role": "manufacturer", "facility": "", "facility_country": "CN", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0029", "part_id": "P0052", "company_id": "C0027", "role": "manufacturer", "facility": "", "facility_country": "CR", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0030", "part_id": "P0053", "company_id": "C0028", "role": "manufacturer", "facility": "", "facility_country": "CN", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0031", "part_id": "P0054", "company_id": "C0027", "role": "manufacturer", "facility": "", "facility_country": "US", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0032", "part_id": "P0055", "company_id": "C0029", "role": "manufacturer", "facility": "", "facility_country": "JP", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0033", "part_id": "P0056", "company_id": "C0030", "role": "manufacturer", "facility": "", "facility_country": "CN", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0034", "part_id": "P0057", "company_id": "C0026", "role": "manufacturer", "facility": "", "facility_country": "JP", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0035", "part_id": "P0058", "company_id": "C0026", "role": "manufacturer", "facility": "", "facility_country": "JP", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0036", "part_id": "P0059", "company_id": "C0026", "role": "manufacturer", "facility": "", "facility_country": "JP", "evidence_label": "Screened", "status": "confirmed", "date_checked": "2026-11-29"}, {"link_id": "L0039", "part_id": "P0025", "company_id": "C0025", "role": "manufacturer", "facility": "Reutlingen / Dresden", "facility_country": "DE", "evidence_label": "Screened", "status": "likely", "date_checked": "2026-11-29"}, {"link_id": "L0040", "part_id": "P0026", "company_id": "C0025", "role": "manufacturer", "facility": "Reutlingen / Dresden", "facility_country": "DE", "evidence_label": "Screened", "status": "likely", "date_checked": "2026-11-29"}, {"link_id": "L0041", "part_id": "P0047", "company_id": "C0003", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0042", "part_id": "P0047", "company_id": "C0005", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0043", "part_id": "P0048", "company_id": "C0003", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0044", "part_id": "P0048", "company_id": "C0005", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "possible", "date_checked": "2026-11-29"}, {"link_id": "L0063", "part_id": "P0008", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0064", "part_id": "P0017", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0065", "part_id": "P0020", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0066", "part_id": "P0023", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0067", "part_id": "P0024", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0068", "part_id": "P0027", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0069", "part_id": "P0028", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0071", "part_id": "P0030", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0073", "part_id": "P0032", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0074", "part_id": "P0033", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0075", "part_id": "P0034", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0076", "part_id": "P0035", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0077", "part_id": "P0036", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0078", "part_id": "P0037", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0079", "part_id": "P0038", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0080", "part_id": "P0039", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0081", "part_id": "P0043", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0082", "part_id": "P0045", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0083", "part_id": "P0046", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0084", "part_id": "P0049", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0085", "part_id": "P0050", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0098", "part_id": "P0001", "company_id": "C0000", "role": "assembler", "facility": "Carlsbad / Santa Ana, CA", "facility_country": "US", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-29"}, {"link_id": "L0099", "part_id": "P0004", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0100", "part_id": "P0010", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0101", "part_id": "P0011", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0102", "part_id": "P0012", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0103", "part_id": "P0013", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0104", "part_id": "P0014", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0105", "part_id": "P0015", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0106", "part_id": "P0016", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0107", "part_id": "P0018", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0108", "part_id": "P0019", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0109", "part_id": "P0029", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0110", "part_id": "P0031", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0111", "part_id": "P0040", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0112", "part_id": "P0042", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}, {"link_id": "L0113", "part_id": "P0044", "company_id": "C0000", "role": "manufacturer", "facility": "", "facility_country": "", "evidence_label": "Screened", "status": "unknown", "date_checked": "2026-11-30"}], "Company links": [{"company_id": "C0001", "related_company_id": "C0002", "relation": "spun out of", "ownership_pct": "", "since": "", "status": "confirmed"}, {"company_id": "C0005", "related_company_id": "C0006", "relation": "partner of", "ownership_pct": "", "since": "2025", "status": "confirmed"}, {"company_id": "C0006", "related_company_id": "C0007", "relation": "formed by", "ownership_pct": "", "since": "", "status": "confirmed"}, {"company_id": "C0006", "related_company_id": "C0008", "relation": "sponsored by", "ownership_pct": "", "since": "", "status": "confirmed"}, {"company_id": "C0006", "related_company_id": "C0009", "relation": "sponsored by", "ownership_pct": "", "since": "", "status": "confirmed"}, {"company_id": "C0013", "related_company_id": "C0014", "relation": "owned by", "ownership_pct": "", "since": "2015", "status": "confirmed"}, {"company_id": "C0021", "related_company_id": "C0022", "relation": "owned by", "ownership_pct": "", "since": "", "status": "confirmed"}, {"company_id": "C0023", "related_company_id": "C0025", "relation": "owned by", "ownership_pct": "", "since": "", "status": "confirmed"}, {"company_id": "C0014", "related_company_id": "C0031", "relation": "owned by", "ownership_pct": "22.5", "since": "2024", "status": "confirmed"}, {"company_id": "C0009", "related_company_id": "C0032", "relation": "formed by", "ownership_pct": "", "since": "1995", "status": "confirmed"}, {"company_id": "C0011", "related_company_id": "C0033", "relation": "owned by", "ownership_pct": "", "since": "2018", "status": "likely"}, {"company_id": "C0012", "related_company_id": "C0033", "relation": "owned by", "ownership_pct": "", "since": "2018", "status": "likely"}, {"company_id": "C0028", "related_company_id": "C0048", "relation": "owned by", "ownership_pct": "100", "since": "2013", "status": "confirmed"}], "Sources": []}, "label": "Click a part to see its suppliers."}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+/* ================= data (same rules as the 2D map) ================= */
+const RED_CC=new Set(["CN","HK","MO","RU","IR","KP"]), OWN_REL=new Set(["owned by","formed by"]);
+const CNAME={US:"United States",CN:"China",HK:"Hong Kong",TW:"Taiwan",KR:"South Korea",JP:"Japan",DE:"Germany",SG:"Singapore",NL:"Netherlands",MY:"Malaysia",CR:"Costa Rica",MX:"Mexico",VN:"Vietnam",TH:"Thailand",PH:"Philippines",IN:"India",unknown:"Country unknown"};
+const D=JSON.parse(document.getElementById("data").textContent), T=D.tabs;
+const P={},C={},kids={},LbyP={},CLby={};
+T.Parts.forEach(p=>P[p.part_id]=p); T.Companies.forEach(c=>C[c.company_id]=c);
+/* C0000 = looked, maker not public: shown as "Unknown supplier". A part with no rows at all: "Not yet traced". */
+C.C0000={...(C.C0000||{company_id:"C0000",hq_country:"",status:"unknown"}),name:"Unknown supplier",legal_name:""};
+Object.values(P).forEach(p=>{if(p.parent_part_id&&P[p.parent_part_id])(kids[p.parent_part_id]??=[]).push(p.part_id)});
+T.Links.forEach(l=>(LbyP[l.part_id]??=[]).push(l));
+for(const k in LbyP)LbyP[k]=LbyP[k].filter(l=>l.company_id!=="C0000"||!LbyP[k].some(o=>o.company_id!=="C0000"&&o.role===l.role));
+T["Company links"].forEach(r=>(CLby[r.company_id]??=[]).push(r));
+const root=Object.values(P).find(p=>!p.parent_part_id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const memo=new Map();
+function compRed(id,seen=new Set()){if(memo.has(id))return memo.get(id);const c=C[id];if(!c)return false;
+  let r=c.flag==="red"||RED_CC.has((c.hq_country||"").toUpperCase());
+  if(!r&&!seen.has(id)){seen.add(id);r=(CLby[id]||[]).some(x=>OWN_REL.has(x.relation)&&compRed(x.related_company_id,seen))}
+  memo.set(id,r);return r}
+/* red passes only through control ("owned by", "formed by"); partner/funded/sponsored companies are context only */
+function compNode(cid,edge,seen,ctx=false){seen=new Set(seen);seen.add(cid);const n={kind:"company",id:cid,edge,ctx,children:[]};
+  (CLby[cid]||[]).forEach(r=>{if(!seen.has(r.related_company_id))n.children.push(compNode(r.related_company_id,{label:r.relation+(r.since?" · "+r.since:""),status:r.status,note:r.notes},seen,ctx||!OWN_REL.has(r.relation)))});return n}
+function supTree(pid){const n={kind:"part",id:pid,children:[]};
+  (LbyP[pid]||[]).forEach(l=>n.children.push(compNode(l.company_id,{label:l.role,status:l.status,note:l.notes,fac:l.facility_country},new Set())));
+  (kids[pid]||[]).forEach(k=>{const s=supTree(k);if(s.children.length)n.children.push(s)});
+  if(!n.children.length&&!(kids[pid]||[]).length)n.children.push({kind:"untraced",id:"",edge:{label:"",status:"untraced"},children:[]});return n}
+/* red also when the factory for this part (Links facility_country) is in a country of concern */
+const facRed=e=>!!e&&RED_CC.has(String(e.fac||e.facility_country||"").toUpperCase());
+const hasRed=n=>n.kind==="company"?(compRed(n.id)||(!n.ctx&&facRed(n.edge))):n.children.some(hasRed);
+/* 3D colour of a group's own shapes: connectors (J-numbers) have their own shapes, so they don't colour the small parts */
+function meshState(pid){const ks=kids[pid]||[],own=ks.filter(k=>/\(j\d/i.test(P[k].name));if(!own.length)return partState(pid);
+  const all=[...ks.filter(k=>!own.includes(k)).map(partState),...(LbyP[pid]||[]).map(l=>compState(l.company_id,{...l,fac:l.facility_country}))];
+  return all.includes("r")?"r":(!all.length||all.includes("y"))?"y":""}
+function partState(pid){if(hasRed(supTree(pid)))return "r";const p=P[pid],ls=LbyP[pid]||[];
+  return (p.status!=="confirmed"||!ls.length||ls.some(l=>l.status!=="confirmed"))?"y":""}
+function compState(cid,edge){if(compRed(cid)||facRed(edge))return "r";const c=C[cid];
+  return (!c||c.status!=="confirmed"||!c.hq_country||c.hq_country==="unknown"||(edge&&edge.status!=="confirmed"))?"y":""}
+const FLAG={
+ US:()=>{let s='<rect width="24" height="16" fill="#fff"/>';for(let i=0;i<7;i++)s+=`<rect y="${i*16/6.5}" width="24" height="${16/13}" fill="#B22234"/>`;return s+'<rect width="10" height="8.6" fill="#3C3B6E"/>'},
+ CN:()=>'<rect width="24" height="16" fill="#DE2910"/><path fill="#FFDE00" d="M5 2.2l.9 2.7h2.8l-2.3 1.7.9 2.7L5 7.6 2.7 9.3l.9-2.7L1.3 4.9h2.8z"/>',
+ TW:()=>'<rect width="24" height="16" fill="#FE0000"/><rect width="12" height="8" fill="#000095"/><circle cx="6" cy="4" r="2.2" fill="#fff"/>',
+ KR:()=>'<rect width="24" height="16" fill="#fff"/><path d="M8 8a4 4 0 0 1 8 0z" fill="#CD2E3A"/><path d="M8 8a4 4 0 0 0 8 0z" fill="#0047A0"/><g fill="#000"><rect x="3" y="2.2" width="3.4" height="1" transform="rotate(34 4.7 2.7)"/><rect x="17.6" y="2.2" width="3.4" height="1" transform="rotate(-34 19.3 2.7)"/><rect x="3" y="12.8" width="3.4" height="1" transform="rotate(-34 4.7 13.3)"/><rect x="17.6" y="12.8" width="3.4" height="1" transform="rotate(34 19.3 13.3)"/></g>',
+ JP:()=>'<rect width="24" height="16" fill="#fff"/><circle cx="12" cy="8" r="4.6" fill="#BC002D"/>',
+ DE:()=>'<rect width="24" height="5.34" fill="#000"/><rect y="5.33" width="24" height="5.34" fill="#DD0000"/><rect y="10.66" width="24" height="5.34" fill="#FFCE00"/>',
+ SG:()=>'<rect width="24" height="16" fill="#fff"/><rect width="24" height="8" fill="#EF3340"/><circle cx="5" cy="4" r="2.6" fill="#fff"/><circle cx="6" cy="4" r="2.4" fill="#EF3340"/>'};
+const flag=cc=>{cc=(cc||"").toUpperCase();return FLAG[cc]?`<svg class="flag" viewBox="0 0 24 16" aria-label="${CNAME[cc]||cc}">${FLAG[cc]()}</svg>`:`<span class="cc flag">${cc&&cc!=="UNKNOWN"?esc(cc):"?"}</span>`};
+const cname=cc=>CNAME[cc]||CNAME[(cc||"").toUpperCase()]||cc||CNAME.unknown;
+
+/* ================= 3D scene ================= */
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const canvas=document.getElementById("stage"), wrap=document.getElementById("stageWrap");
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true})}
+catch(e){wrap.insertAdjacentHTML("beforeend",'<div class="fallback">This model needs WebGL, which this browser has turned off.</div>');throw e}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(30,1,1,1000);
+const HOME=new THREE.Vector3(72,70,96).multiplyScalar(1.5);
+camera.position.copy(HOME);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true;controls.dampingFactor=.08;controls.minDistance=50;controls.maxDistance=260;controls.enablePan=false;
+controls.target.set(0,0,0);controls.autoRotate=!reduce;controls.autoRotateSpeed=.7;
+const grid=new THREE.GridHelper(260,52,"#141414","#141414");grid.material.transparent=true;grid.material.opacity=.07;grid.position.y=-24;scene.add(grid);
+
+const INK="#141414",FILL="#F7F6F2",REDL="#B3261E",AMBL="#D9A21B",SEL="#F7E04A";
+const SELC=new THREE.Color(SEL);const groups=[]; // {pid, group, home, lift, fills, lineMat}
+function texLabel(lines,w,h,size=44){const c=document.createElement("canvas");c.width=w;c.height=h;const g=c.getContext("2d");
+  g.fillStyle="#FFFFFF";g.fillRect(0,0,w,h);g.fillStyle="#141414";g.textAlign="center";g.textBaseline="middle";
+  lines.forEach((t,i)=>{g.font=`${i?400:600} ${i?size*.75:size}px Archivo, Arial, sans-serif`;g.fillText(t,w/2,h/2+(i-(lines.length-1)/2)*size*1.25)});
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
+function chip(w,h,d,lines){const side=new THREE.MeshBasicMaterial({color:FILL});const top=lines?new THREE.MeshBasicMaterial({map:texLabel(lines,512,Math.max(128,Math.round(512*d/w)))}):side;
+  return new THREE.Mesh(new THREE.BoxGeometry(w,h,d),[side,side,top,side,side,side])}
+function box(w,h,d){return new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshBasicMaterial({color:FILL}))}
+function part(pid,lift,build){
+  if(!P[pid])return;const g=new THREE.Group();build(g);scene.add(g);
+  const st=meshState(pid);const lineMat=new THREE.LineBasicMaterial({color:st==="r"?REDL:st==="y"?AMBL:INK,transparent:true,opacity:1});
+  const fills=[],meshes=[];g.children.forEach(o=>{if(!o.isMesh)return;meshes.push(o);o.userData.pid=pid;o.userData.y0=o.position.y;o.userData.side??=1;
+    const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{m.userData.base=m.color.clone();m.polygonOffset=true;m.polygonOffsetFactor=1;m.polygonOffsetUnits=1;m.transparent=true;fills.push(m)});
+    const l=new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry,25),lineMat);l.raycast=()=>{};o.add(l)});
+  groups.push({pid,group:g,lift,fills,lineMat,st,meshes});
+}
+/* Layout traced from the maker's VOXL 2 (M0054) connector and component diagrams: 70 x 36 mm board, parts on both sides.
+   Sizes and heights are approximate. Top side is +y, bottom side is -y. */
+const ids=Object.fromEntries(Object.values(P).map(p=>[p.name,p.part_id]));
+const pid=n=>ids[Object.keys(ids).find(k=>k.toLowerCase().includes(n))];
+const T0=.8;
+const lab=(m,t)=>(m.userData.label=t,m);
+function put(g,m,x,z,h,side=1){m.position.set(x,side*(T0+h/2),z);m.userData.side=side;g.add(m);return m}
+part(pid("bare circuit board"),0,g=>{
+  const mk=(lbl)=>{const c=document.createElement("canvas");c.width=1400;c.height=720;const x=c.getContext("2d");x.fillStyle="#FFFFFF";x.fillRect(0,0,1400,720);
+    x.strokeStyle="rgba(20,20,20,.13)";x.lineWidth=3;for(let i=0;i<40;i++){const y=60+i*15;x.beginPath();x.moveTo(90,y);x.lineTo(360+(i%6)*34,y);x.lineTo(400+(i%6)*34,y+36);x.lineTo(1310,y+36);x.stroke()}
+    x.fillStyle="rgba(20,20,20,.7)";x.font="600 30px Archivo, Arial";x.fillText(lbl,1000,40);
+    [[62,60],[1338,60],[62,660],[1338,660]].forEach(([a,b])=>{x.beginPath();x.arc(a,b,26,0,7);x.fillStyle="#141414";x.fill()});
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return new THREE.MeshBasicMaterial({map:t})};
+  const side=new THREE.MeshBasicMaterial({color:"#E7E4DB"});
+  const m=new THREE.Mesh(new THREE.BoxGeometry(70,1.6,36),[side,side,mk("M0054 · TOP"),mk("BOTTOM"),side,side]);m.userData.side=0;g.add(m)});
+part(pid("qrb5165"),15,g=>{
+  lab(put(g,chip(26.8,1.3,15.3,["QUALCOMM QRB5165M"]),10.4,-4.3,1.3,1),"QRB5165");
+  lab(put(g,chip(15.6,1.6,12.9,["QRB5165M"]),10.2,-4.4,1.6,-1),"QRB5165 (underside)")});
+part(pid("icm-42688"),10,g=>{[[30.1,-6.3],[5,7.5]].forEach(([x,z])=>put(g,chip(3,.9,2.5,null),x,z,.9,1))});
+part(pid("icp-10100"),10,g=>put(g,chip(2,.8,2,null),27.9,-11.1,.8,1));
+part(pid("bmp388"),10,g=>put(g,chip(2,.8,2,null),31.8,-11.1,.8,1));
+const cpid=n=>pid(n)||pid("connectors");
+// top side connectors
+part(cpid("(j5)"),6,g=>put(g,chip(26,3,5.3,["J5"]),-17.9,-14,3,1));
+part(cpid("(j3)"),6,g=>put(g,chip(21,3.5,7.6,["J3"]),-17.9,13.6,3.5,1));
+part(cpid("(j19)"),6,g=>put(g,chip(18.5,4,5.9,["J19"]),3.4,15.7,4,1));
+part(cpid("(j10)"),6,g=>put(g,chip(15,4,5.9,["J10"]),20.8,15.7,4,1));
+part(cpid("(j2)"),6,g=>put(g,chip(5,3,5,["J2"]),32.2,10,3,1));
+// bottom side connectors (bottom view is flipped left-right)
+part(cpid("(j9)"),6,g=>put(g,chip(9,3.2,9,["J9"]),-31.2,-4.8,3.2,-1));
+part(cpid("(j4)"),6,g=>put(g,chip(8,6,12,["J4"]),-33.8,7,6,-1));
+part(cpid("(j18)"),6,g=>put(g,chip(6,3,4,["J18"]),-23.6,-16.5,3,-1));
+part(cpid("(j6"),6,g=>{lab(put(g,chip(4,2,14,["J6"]),24.2,-10.3,2,-1),"Camera (J6)");lab(put(g,chip(4,2,14,["J7"]),24.2,10.3,2,-1),"Camera (J7)");lab(put(g,chip(4.5,2,14,["J8"]),-17.9,10.3,2,-1),"Camera (J8)")});
+part(pid("connectors"),6,g=>{
+  lab(put(g,chip(12.9,1.2,12,["U8"]),4.8,11.4,1.2,-1),"U8 (not identified)");
+  lab(put(g,box(8,3,6),-21.5,-4.9,3,1),"Small parts");   // large capacitor
+  [[-26.5,2.2,7,4],[-9.8,3.4,4.5,4.5],[-11.5,-4.9,5,4],[-1.8,7.1,3,3],[9.7,4.5,3,3]].forEach(([x,z,w,d])=>put(g,chip(w,1,d,null),x,z,1,1));
+  let s=11;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+  for(let side of [1,-1])for(let i=0;i<70;i++){const x=-33+rnd()*66,z=-16.5+rnd()*33;
+    if(Math.abs(x-10.4)<14.5&&Math.abs(z+4.3)<8.5)continue;if(side<0&&Math.abs(x-4.8)<7.5&&Math.abs(z-11.4)<7)continue;
+    const m=put(g,box(1.2,.6,.6),x,z,.6,side);m.rotation.y=rnd()<.5?0:Math.PI/2}});
+
+/* labels + chips: every board-level part gets a button; parts with a 3D shape also get a floating label */
+const labels=document.getElementById("labels"),chipsEl=document.getElementById("chips"),chipBtn={};
+const shortName=p=>p.name.replace(/^(Qualcomm|TDK InvenSense|Bosch Sensortec)\s+/,"").replace(/, \d+ GB$/,"").replace(" flash storage","").replace(" memory","").replace("Power management chips (PMICs)","PMICs");
+(kids[root.part_id]||[]).forEach(id=>{const st=partState(id);const b=document.createElement("button");b.type="button";b.className=st;b.textContent=shortName(P[id]);
+  b.setAttribute("role","listitem");b.setAttribute("aria-pressed","false");b.onclick=()=>select(id);b.onmouseenter=()=>{hov=id};b.onmouseleave=()=>{hov=null};chipsEl.appendChild(b);chipBtn[id]=b});
+const LABELS=[];const NS="http://www.w3.org/2000/svg";
+function addLabel(o,text,mesh,fixed,side){const l=document.createElement("div");l.className="lbl "+meshState(o.pid);l.textContent=text;l.onclick=()=>select(o.pid);l.onmouseenter=()=>{hov=o.pid};l.onmouseleave=()=>{hov=null};labels.appendChild(l);
+  const ln=document.createElementNS(NS,"line"),dot=document.createElementNS(NS,"circle");dot.setAttribute("r","2.5");document.getElementById("leaders").append(ln,dot);
+  LABELS.push({pid:o.pid,lbl:l,ln,dot,mesh,fixed,side})}
+const vol=m=>{const q=m.geometry.parameters||{};return (q.width||0)*(q.height||0)*(q.depth||0)};
+groups.forEach(o=>{
+  if(o.pid===pid("bare circuit board")){addLabel(o,shortName(P[o.pid]),null,new THREE.Vector3(-30,.8,17),0);return}
+  const named=o.meshes.filter(m=>m.userData.label);
+  if(named.length){named.forEach(m=>addLabel(o,m.userData.label,m,null,m.userData.side));return}
+  const m=o.meshes.reduce((a,b)=>vol(b)>vol(a)?b:a,o.meshes[0]);addLabel(o,shortName(P[o.pid]),m,null,m.userData.side);
+});
+document.getElementById("ttl").textContent=root?root.name:"Board";
+
+/* explode */
+let ex=0,exT=0;const bEx=document.getElementById("bExplode");
+function setExplode(v){exT=v?1:0;bEx.setAttribute("aria-pressed",String(v));bEx.textContent=v?"Put together":"Pull apart";if(reduce)ex=exT}
+bEx.onclick=()=>setExplode(exT<.5);
+setTimeout(()=>setExplode(true),900);
+const bSpin=document.getElementById("bSpin");
+bSpin.onclick=()=>{controls.autoRotate=!controls.autoRotate;bSpin.setAttribute("aria-pressed",String(controls.autoRotate));bSpin.textContent=controls.autoRotate?"Pause spin":"Spin"};
+document.getElementById("bReset").onclick=()=>{camera.position.copy(HOME);controls.target.set(0,0,0)};
+
+/* picking */
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let down=null;
+canvas.addEventListener("pointerdown",e=>down=[e.clientX,e.clientY]);
+canvas.addEventListener("pointerup",e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;const h=hit(e);h?select(h):select(null)});
+let hov=null;
+canvas.addEventListener("pointermove",e=>{const h=hit(e);hov=h;canvas.style.cursor=h?"pointer":"grab"});
+canvas.addEventListener("pointerleave",()=>{hov=null});
+function hit(e){const r=canvas.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,camera);
+  const hs=ray.intersectObjects(groups.map(o=>o.group),true);return hs.length?hs[0].object.userData.pid:null}
+
+/* selection + panels */
+let sel=null;const L=document.getElementById("left"),R=document.getElementById("right");
+document.getElementById("bClose").onclick=()=>select(null);
+addEventListener("keydown",e=>{if(e.key==="Escape")select(null)});
+function select(id){
+  sel=id;
+  groups.forEach(o=>{const on=!id||o.pid===id;o.fills.forEach(m=>{m.opacity=on?1:.25;if(!m.map)m.color.copy(o.pid===id?SELC:m.userData.base)});
+    o.lineMat.opacity=on?1:.3});
+  LABELS.forEach(x=>{const on=!id||x.pid===id;x.lbl.classList.toggle("sel",x.pid===id);x.lbl.classList.toggle("dim",!on);x.ln.classList.toggle("dim",!on);x.dot.classList.toggle("dim",!on)});
+  Object.entries(chipBtn).forEach(([k,b])=>b.setAttribute("aria-pressed",String(k===id)));
+  L.hidden=R.hidden=!id;if(!id)return;
+  if(exT<.5)setExplode(true);
+  const p=P[id],st=partState(id);
+  document.getElementById("lTitle").textContent=p.name;document.getElementById("rTitle").textContent=p.name;
+  const bd=document.getElementById("lBadge");bd.className="badge "+st;document.getElementById("lNote").hidden=groups.some(o=>o.pid===id);bd.textContent=st==="r"?"Flagged":st==="y"?"Unconfirmed":"Confirmed";
+  let h=supplierRows(id);
+  const ks=kids[id]||[];
+  if(ks.length){h+='<div class="sec">Sub-components</div>';ks.forEach(k=>{h+=`<div class="comp">${esc(P[k].name)}</div>`+supplierRows(k,true)})}
+  document.getElementById("lBody").innerHTML=h;
+  requestAnimationFrame(()=>drawSup(id));
+}
+function supplierRows(id,inner){
+  const ls=LbyP[id]||[];if(!ls.length)return (kids[id]||[]).length&&!inner?"":`${inner?"":'<div class="sec">Suppliers</div>'}<div class="row untr"><b>Not yet traced</b></div>`;
+  const order=["designer","manufacturer","assembler","distributor"];
+  return (inner?"":'<div class="sec">Suppliers</div>')+[...ls].sort((a,b)=>order.indexOf(a.role)-order.indexOf(b.role)).map(l=>{
+    const c=C[l.company_id]||{name:l.company_id==="C0000"?"Not public":l.company_id,hq_country:""};const cs=compState(l.company_id,l);
+    const chain=(CLby[l.company_id]||[]).map(r=>{const rc=C[r.related_company_id]||{name:r.related_company_id};const rs=OWN_REL.has(r.relation)&&compRed(r.related_company_id)?"r":"";
+      return `<span>${esc(r.relation)}</span> ${flag(rc.hq_country)} <em class="${rs}" style="font-style:normal;font-weight:600">${esc(rc.name)}</em>${r.since?` <span>(${esc(r.since)})</span>`:""}`}).join(" · ");
+    return `<div class="row">${flag(c.hq_country)}<b>${esc(c.name)}</b>${l.company_id==="C0000"?`<div class="meta">${esc(l.role)} · <em class="y">not public</em></div>`:`<div class="meta">${esc(l.role)} · <span class="${RED_CC.has((c.hq_country||"").toUpperCase())?"ccr":""}">${esc(cname(c.hq_country))}</span> · ${l.facility_country&&l.facility_country!=="unknown"?`made in <span class="${facRed(l)?"ccr":""}">${esc(cname(l.facility_country))}</span> · `:""}<em class="${(l.status||"unknown")==="confirmed"?"":"y"}">${esc(l.status||"unknown")}</em></div>`}${chain?`<div class="chain">${chain}</div>`:""}</div>`}).join("");
+}
+/* supplier tree (right) */
+const sup=d3.select("#sup"),supG=d3.select("#supG");const zSup=d3.zoom().scaleExtent([.15,2.5]).on("zoom",e=>supG.attr("transform",e.transform));sup.call(zSup).on("dblclick.zoom",null);
+const CW=150,CH=36,PW=150,PH=40;
+function drawSup(id){
+  supG.selectAll("*").remove();const tree=supTree(id);
+  const h=d3.hierarchy(tree,n=>n.children.length?n.children:null);d3.tree().nodeSize([CH+30,CW+56]).separation((a,b)=>a.parent===b.parent?1:1.15)(h);
+  h.each(d=>{const t=d.x;d.x=d.y;d.y=t});
+  const wd=x=>x.kind==="part"?PW:CW,ht=x=>x.kind==="part"?PH:CH;
+  supG.append("g").selectAll("path").data(h.links()).join("path").attr("class",d=>"link"+(d.target.data.edge&&d.target.data.edge.status!=="confirmed"?" inf":""))
+    .attr("d",d=>d3.linkHorizontal()({source:[d.source.x+wd(d.source.data)/2,d.source.y],target:[d.target.x-wd(d.target.data)/2,d.target.y]}));
+  const nd=supG.append("g").selectAll("g").data(h.descendants()).join("g").attr("transform",d=>`translate(${d.x},${d.y})`);
+  nd.each(function(d){const s=d3.select(this),x=d.data,w=wd(x),hh=ht(x);
+    if(x.edge)s.append("text").attr("class","role").attr("x",-w/2).attr("y",-hh/2-4).style("text-anchor","start").text(x.edge.label);
+    if(x.kind==="untraced"){s.append("rect").attr("class","card u").attr("x",-w/2).attr("y",-hh/2).attr("width",w).attr("height",hh);
+      s.append("foreignObject").attr("x",-w/2).attr("y",-hh/2).attr("width",w).attr("height",hh).append("xhtml:div").style("height","100%").html('<div class="fo u"><b>Not yet traced</b></div>');return}
+    const st=x.kind==="part"?partState(x.id):x.ctx?"ctx":compState(x.id,x.edge);
+    s.append("rect").attr("class","card "+st).attr("x",-w/2).attr("y",-hh/2).attr("width",w).attr("height",hh);
+    const c=C[x.id]||{name:x.id==="C0000"?"Not public":x.id};
+    const html=x.kind==="part"?`<div class="fo"><b>${esc(P[x.id].name)}</b></div>`:`<div class="fo">${flag(c.hq_country)}<b>${esc(c.name)}</b></div>`;
+    s.append("foreignObject").attr("x",-w/2).attr("y",-hh/2).attr("width",w).attr("height",hh).append("xhtml:div").style("height","100%").html(html);
+    s.append("title").text(x.kind==="part"?P[x.id].name:[c.legal_name||c.name,c.hq_country&&cname(c.hq_country),x.edge&&x.edge.note].filter(Boolean).join("\n"))});
+  const b=supG.node().getBBox(),W=sup.node().clientWidth,H=sup.node().clientHeight;if(!b.width||!W)return;
+  const k=Math.min(1,.94*Math.min(W/b.width,H/b.height));sup.call(zSup.transform,d3.zoomIdentity.translate(W/2-k*(b.x+b.width/2),H/2-k*(b.y+b.height/2)).scale(k));
+}
+
+
+/* labels sit outside the board, pushed away from its center, with a leader line to the part; overlapping labels are nudged apart */
+const cen=new THREE.Vector3();
+function layoutLabels(e,W,H){
+  const show=e>.6;cen.set(0,0,0).project(camera);const cx=(cen.x+1)/2*W,cy=(1-cen.y)/2*H;
+  const L=[];const camSide=camera.position.y>=0?1:-1;
+  LABELS.forEach(o=>{
+    if(o.fixed)v.copy(o.fixed);else{const m=o.mesh,hh=(m.geometry.parameters.height||0)/2,sd=m.userData.side||1;v.set(m.position.x,m.position.y+sd*hh,m.position.z)}
+    v.project(camera);const ax=(v.x+1)/2*W,ay=(1-v.y)/2*H;
+    let dx=ax-cx,dy=ay-cy;const d=Math.hypot(dx,dy)||1;dx/=d;dy/=d;if(d<20){dx=-.6;dy=-.8}
+    const R=Math.max(90,Math.min(W,H)*.16);
+    const w=o.lbl.offsetWidth||90,h=o.lbl.offsetHeight||22;
+    L.push({o,ax,ay,x:ax+dx*R,y:ay+dy*R*.9,w,h,vis:show&&v.z<1&&(o.pid===hov||o.pid===sel)&&(!o.side||o.side===camSide||o.pid===sel||o.mesh===null)});
+  });
+  for(let it=0;it<40;it++){let moved=false;
+    for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=L[i],B=L[j];if(!A.vis||!B.vis)continue;
+      const ox=(A.w+B.w)/2+8-Math.abs(A.x-B.x),oy=(A.h+B.h)/2+6-Math.abs(A.y-B.y);
+      if(ox>0&&oy>0){moved=true;if(oy<ox){const s=(A.y<B.y?-1:1)*oy/2;A.y+=s;B.y-=s}else{const s=(A.x<B.x?-1:1)*ox/2;A.x+=s;B.x-=s}}}
+    if(!moved)break}
+  L.forEach(l=>{l.x=Math.min(W-l.w/2-6,Math.max(l.w/2+6,l.x));l.y=Math.min(H-l.h/2-50,Math.max(l.h/2+6,l.y));
+    const st=l.o.lbl.style;st.display=l.vis?"":"none";l.o.ln.style.display=l.o.dot.style.display=l.vis?"":"none";if(!l.vis)return;
+    st.left=l.x+"px";st.top=l.y+"px";
+    l.o.ln.setAttribute("x1",l.ax);l.o.ln.setAttribute("y1",l.ay);l.o.ln.setAttribute("x2",l.x);l.o.ln.setAttribute("y2",l.y);
+    l.o.dot.setAttribute("cx",l.ax);l.o.dot.setAttribute("cy",l.ay)});
+}
+/* render loop */
+function resize(){const w=wrap.clientWidth,h=wrap.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener("resize",()=>{resize();if(sel)drawSup(sel)});resize();
+const v=new THREE.Vector3();const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+renderer.setAnimationLoop(()=>{
+  ex+=(exT-ex)*(reduce?1:.06);const e=ease(Math.min(1,Math.max(0,ex)));
+  const W=wrap.clientWidth,H=wrap.clientHeight;
+  groups.forEach(o=>o.meshes.forEach(m=>{m.position.y=m.userData.y0+(m.userData.side||0)*o.lift*e}));
+  layoutLabels(e,W,H);
+  controls.update();renderer.render(scene,camera)});
+</script>
+<script>(function(){var b=document.getElementById('infoBtn'),p=document.getElementById('infoPop');
+function set(o){p.hidden=!o;b.setAttribute('aria-expanded',o)}
+b.addEventListener('click',function(e){e.stopPropagation();set(p.hidden)});
+document.addEventListener('click',function(e){if(!p.hidden&&!p.contains(e.target))set(false)});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false)});})();</script>
+
+</body>
+</html>
